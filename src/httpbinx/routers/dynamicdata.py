@@ -181,14 +181,60 @@ async def link_page(
 
 @router.get(
     '/range/{numbytes}',
-    summary='Streams n random bytes generated with given seed, at given chunk size per packet.',
+    summary='Streams numbytes bytes and honours the HTTP Range header.',
     response_class=StreamingResponse,
     response_description='Streaming Bytes',
 )
 async def range_request(
+    request: Request,
     numbytes: int = Path(..., ge=1, le=100 * 1024, description='number of bytes must be in the range (0, 102400]'),
 ):
-    raise NotImplementedError
+    data = b'*' * numbytes
+    headers = {'Accept-Ranges': 'bytes'}
+    range_header = request.headers.get('range')
+    if range_header is None:
+        return Response(
+            content=data,
+            media_type='application/octet-stream',
+            headers={**headers, 'Content-Length': str(numbytes)},
+        )
+    if not range_header.startswith('bytes='):
+        return PlainTextResponse(content='Invalid Range header', status_code=status.HTTP_400_BAD_REQUEST)
+    range_spec = range_header[len('bytes=') :]
+    if ',' in range_spec:
+        return PlainTextResponse(content='Multiple ranges not supported', status_code=status.HTTP_400_BAD_REQUEST)
+    start_text, sep, end_text = range_spec.partition('-')
+    if not sep:
+        return PlainTextResponse(content='Invalid Range header', status_code=status.HTTP_400_BAD_REQUEST)
+    try:
+        if start_text == '':
+            # Suffix range: the last N bytes of the response.
+            suffix_length = int(end_text)
+            if suffix_length <= 0:
+                raise ValueError('empty suffix range')
+            start = max(0, numbytes - suffix_length)
+            end = numbytes - 1
+        else:
+            start = int(start_text)
+            if end_text == '':
+                end = numbytes - 1
+            else:
+                end = min(int(end_text), numbytes - 1)
+    except ValueError:
+        return PlainTextResponse(content='Invalid Range header', status_code=status.HTTP_400_BAD_REQUEST)
+    if start < 0 or start >= numbytes or start > end:
+        return Response(
+            content='Range not satisfiable',
+            status_code=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE,
+            headers={**headers, 'Content-Range': f'bytes */{numbytes}'},
+        )
+    body = data[start : end + 1]
+    return Response(
+        content=body,
+        status_code=status.HTTP_206_PARTIAL_CONTENT,
+        media_type='application/octet-stream',
+        headers={**headers, 'Content-Range': f'bytes {start}-{end}/{numbytes}', 'Content-Length': str(len(body))},
+    )
 
 
 @router.get(
