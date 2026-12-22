@@ -123,11 +123,63 @@ class TestLinks:
         assert '<a href=' in response.text
 
 
-@pytest.mark.skip(reason='Endpoint raises NotImplementedError')
 class TestRange:
-    """Tests for the /range endpoint (unimplemented)."""
+    """Tests for the /range endpoint."""
 
-    pass
+    def test_full_body(self, client):
+        response = client.get('/range/10')
+        assert response.status_code == status.HTTP_200_OK
+        assert response.content == b'*' * 10
+        assert response.headers['accept-ranges'] == 'bytes'
+        assert response.headers['content-length'] == '10'
+        assert response.headers['content-type'] == 'application/octet-stream'
+
+    def test_range_start_end(self, client):
+        response = client.get('/range/10', headers={'Range': 'bytes=2-4'})
+        assert response.status_code == status.HTTP_206_PARTIAL_CONTENT
+        assert response.content == b'***'
+        assert response.headers['content-range'] == 'bytes 2-4/10'
+        assert response.headers['content-length'] == '3'
+
+    def test_range_open_ended(self, client):
+        response = client.get('/range/10', headers={'Range': 'bytes=5-'})
+        assert response.status_code == status.HTTP_206_PARTIAL_CONTENT
+        assert response.content == b'*' * 5
+        assert response.headers['content-range'] == 'bytes 5-9/10'
+
+    def test_range_end_past_size_is_clamped(self, client):
+        response = client.get('/range/10', headers={'Range': 'bytes=7-99'})
+        assert response.status_code == status.HTTP_206_PARTIAL_CONTENT
+        assert response.content == b'***'
+        assert response.headers['content-range'] == 'bytes 7-9/10'
+
+    def test_suffix_range(self, client):
+        response = client.get('/range/10', headers={'Range': 'bytes=-3'})
+        assert response.status_code == status.HTTP_206_PARTIAL_CONTENT
+        assert response.content == b'***'
+        assert response.headers['content-range'] == 'bytes 7-9/10'
+
+    def test_suffix_longer_than_body(self, client):
+        response = client.get('/range/10', headers={'Range': 'bytes=-50'})
+        assert response.status_code == status.HTTP_206_PARTIAL_CONTENT
+        assert response.content == b'*' * 10
+        assert response.headers['content-range'] == 'bytes 0-9/10'
+
+    @pytest.mark.parametrize('range_header', ['bytes=10-', 'bytes=5-2'])
+    def test_unsatisfiable_range(self, client, range_header):
+        response = client.get('/range/10', headers={'Range': range_header})
+        assert response.status_code == status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
+        assert response.headers['content-range'] == 'bytes */10'
+
+    @pytest.mark.parametrize('range_header', ['items=0-1', 'bytes=abc', 'bytes=-0', 'bytes=0-1,3-4'])
+    def test_invalid_range_header(self, client, range_header):
+        response = client.get('/range/10', headers={'Range': range_header})
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    @pytest.mark.parametrize('numbytes', [0, 100 * 1024 + 1])
+    def test_numbytes_out_of_bounds(self, client, numbytes):
+        response = client.get(f'/range/{numbytes}')
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
 class TestStreamBytes:
