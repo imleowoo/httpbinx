@@ -12,10 +12,11 @@ class TestAbsoluteRedirect:
         assert response.status_code == status.HTTP_307_TEMPORARY_REDIRECT
         assert response.headers['location'].endswith('/get')
 
-    @pytest.mark.skip(reason='_redirect() uses enum member in f-string instead of .value (source bug)')
     def test_full_chain(self, client):
         response = client.get('/absolute-redirect/2', follow_redirects=True)
         assert response.status_code == status.HTTP_200_OK
+        assert [hop.url.path for hop in response.history] == ['/absolute-redirect/2', '/absolute-redirect/1']
+        assert response.url.path == '/get'
 
 
 class TestRedirectTo:
@@ -40,10 +41,15 @@ class TestRedirect:
         assert response.status_code == status.HTTP_307_TEMPORARY_REDIRECT
         assert response.headers['location'].endswith('/get')
 
-    @pytest.mark.skip(reason='_redirect() uses enum member in f-string instead of .value (source bug)')
-    def test_full_chain(self, client):
-        response = client.get('/redirect/2', follow_redirects=True)
+    @pytest.mark.parametrize(
+        ('url', 'next_path'),
+        [('/redirect/2', '/relative-redirect/1'), ('/redirect/2?absolute=true', '/absolute-redirect/1')],
+    )
+    def test_full_chain(self, client, url, next_path):
+        response = client.get(url, follow_redirects=True)
         assert response.status_code == status.HTTP_200_OK
+        assert [hop.url.path for hop in response.history] == ['/redirect/2', next_path]
+        assert response.url.path == '/get'
 
 
 class TestRelativeRedirect:
