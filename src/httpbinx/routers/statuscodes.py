@@ -8,9 +8,13 @@ from httpbinx.helpers import status_code_response, weighted_choice
 router = APIRouter(tags=['Status codes'])
 
 
-@router.api_route(
+@router.get(
     '/status/{codes}',
-    methods=['GET'],
+    summary='Return status code or random status code if more than one are given',
+    response_description='Response corresponding to different HTTP status codes.',
+)
+@router.post(
+    '/status/{codes}',
     summary='Return status code or random status code if more than one are given',
     response_description='Response corresponding to different HTTP status codes.',
 )

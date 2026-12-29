@@ -14,10 +14,11 @@ def test_status_codes_all_methods(client):
             assert response.status_code in [target_code, status.HTTP_200_OK, status.HTTP_405_METHOD_NOT_ALLOWED]
 
 
-def test_status_code_weighted_random(client):
+@pytest.mark.parametrize('method', ['GET', 'POST'])
+def test_status_code_weighted_random(client, method):
     code_weight = {status.HTTP_200_OK: 2, status.HTTP_302_FOUND: 1, status.HTTP_400_BAD_REQUEST: 1}
     weight_string = ','.join(f'{code}:{weight}' for code, weight in code_weight.items())
-    response = client.get(f'/status/{parse.quote(weight_string)}')
+    response = client.request(method, f'/status/{parse.quote(weight_string)}', follow_redirects=False)
     assert response.status_code in code_weight
 
 
@@ -27,14 +28,16 @@ def test_status_code_invalid_weight(client):
     assert response.text == 'Invalid status code'
 
 
-def test_status_code_non_numeric(client):
-    response = client.get('/status/abc')
+@pytest.mark.parametrize('method', ['GET', 'POST'])
+def test_status_code_non_numeric(client, method):
+    response = client.request(method, '/status/abc')
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.text == 'Invalid status code'
 
 
-def test_status_code_single(client):
-    response = client.get('/status/201')
+@pytest.mark.parametrize('method', ['GET', 'POST'])
+def test_status_code_single(client, method):
+    response = client.request(method, '/status/201')
     assert response.status_code == status.HTTP_201_CREATED
 
 
