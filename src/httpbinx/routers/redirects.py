@@ -102,7 +102,5 @@ async def relative_redirect_n_times(*, n: int = Path(..., title='Redirects n tim
 
 
 def _redirect(request: Request, type_: RedirectTypes, n: int):
-    # TODO external
-    # "absolute_redirect" and "relative_redirect" options are not effective.
-    func_prefix = f'{type_}_n_times'
-    return RedirectResponse(request.url_for(func_prefix, n=n - 1))
+    route_name = f'{type_.value}_n_times'
+    return RedirectResponse(request.url_for(route_name, n=n - 1))
